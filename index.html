@@ -20,14 +20,15 @@ button.main{background:var(--blue);color:#fff}button.bad{color:var(--hot)}button
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <style>
-header{padding-top:18px}
+header{padding-top:8px}
+#sync{min-height:22px;font-size:14px;line-height:22px;font-weight:500;color:var(--blue);text-align:center}#sync:not(:empty)::before{content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:currentColor;animation:blink 1s infinite alternate}@keyframes blink{to{opacity:.25}}
 header h1{font-size:26px}
 header button{background:var(--card)}
 nav{display:flex;gap:4px;margin-top:14px;padding:4px;border-radius:26px;background:var(--soft);max-width:460px}
 nav button{flex:1;background:none;padding-inline:6px;color:var(--mute)}
 nav button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px #3f768026}
 </style>
-<header><div class="in"><div class="row sp"><h1>Мої уроки</h1><button data-a="settings" id="priceBtn" hidden></button></div>
+<header><div class="in"><div id="sync" role="status"></div><div class="row sp"><h1>Мої уроки</h1><button data-a="settings" id="priceBtn" hidden></button></div>
 <nav id="nav" aria-label="Розділи" hidden><button data-a="tab" data-v="rozklad">Розклад</button><button data-a="tab" data-v="uchni">Учні</button><button data-a="tab" data-v="finansy">Фінанси</button></nav></div></header>
 <style>
 main{padding-block:20px 90px}
@@ -62,6 +63,7 @@ main{padding-block:20px 90px}
 .cols{display:grid;gap:12px}@media(min-width:700px){.cols{grid-template-columns:1fr 1fr}.cols .st{margin:0}}
 .big{font-size:clamp(34px,10vw,48px)}
 .figs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:var(--card);border-radius:22px;padding:16px;margin:16px 0 26px}.figs .num{font-size:clamp(15px,4.2vw,21px)}.figs span{font-size:14px}
+.sheet{display:flex;align-items:center;justify-content:center;min-height:46px;margin:-12px 0 26px;padding:8px 18px;border-radius:23px;background:var(--soft);color:var(--ink);font-weight:600;text-decoration:none}.sheet:focus-visible{outline:3px solid currentColor;outline-offset:2px}
 .m{display:grid;grid-template-columns:44px 1fr 92px;gap:10px;align-items:center;margin-bottom:8px}.m i{display:block;height:20px;border-radius:10px;background:#cfe0e0;min-width:2px}.m.on i{background:#7fb0b5}.m span:last-child{text-align:end}
 section{margin-bottom:30px}section h2{font-size:19px;margin-bottom:12px}
 .li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -80,7 +82,7 @@ dialog::backdrop{background:#2f3e4280}dialog h2{font-size:20px;margin-bottom:16p
 #toast{position:fixed;inset:auto 16px 20px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);border-radius:20px;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}
 #toast button{background:none;color:inherit;text-decoration:underline}
 </style>
-<main class="in" id="app"><p class="mute">Відкриваю ваш розклад…</p></main>
+<main class="in" id="app"></main>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">Повернути</button></div>
 <script>
@@ -105,6 +107,10 @@ const mem={get(){try{return localStorage.getItem('moi-uroky-key')||''}catch{retu
 const access=(location.hash.match(/^#k=([\w-]+)$/)||[])[1]||mem.get();
 if(access){mem.set(access);try{history.replaceState(null,'','#k='+access)}catch{}}
 addEventListener('hashchange',()=>{if(/^#k=[\w-]+$/.test(location.hash)&&location.hash!=='#k='+access)location.reload()});
+// The sheet's address, encrypted with the access key, so this public code does not reveal it.
+const SHEET='vgcz9EGgVycb74gwQqilwsZ+SpjqREyAlWgSlH2NTvY+NKj8CCoa/lM+js/OmBk8gLgXoOGVctDHR/yXvtqOy++ZEEWibBhA';let sheetUrl='';
+async function findSheet(){try{const b=Uint8Array.from(atob(SHEET),c=>c.charCodeAt(0)),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(access)),k=await crypto.subtle.importKey('raw',h,'AES-GCM',false,['decrypt']);
+  sheetUrl='https://docs.google.com/spreadsheets/d/'+new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},k,b.slice(12)))+'/edit';if(tab==='finansy')render()}catch{}}
 const COLS=['students','slots','lessons','payments','settings'],subs={};
 async function call(a,rev,ops){
   // text/plain keeps this a simple request: Apps Script does not answer CORS preflights.
@@ -113,14 +119,39 @@ async function call(a,rev,ops){
 let state=Object.fromEntries(COLS.map(k=>[k,{}])),rev='',ops=[],sending=null,pulling=false,due=false;
 // Snapshots go out after the current handler, so a form is never redrawn while it is being read.
 const tell=()=>{if(!due){due=true;setTimeout(()=>{due=false;COLS.forEach(k=>subs[k]?.())},0)}};
-const take=x=>{rev=x.rev;if(!x.data)return;state=x.data;for(const [k,i,d] of ops)d?state[k][i]=d:delete state[k][i];tell()};
-function change(list){for(const [k,i,d] of list)d?state[k][i]=d:delete state[k][i];ops.push(...list);tell();return sending??=new Promise(r=>setTimeout(r,0)).then(flush).finally(()=>{sending=null})}
+const put1=(s,[k,i,d])=>{d?s[k][i]=d:delete s[k][i]};
+// The last records this device saw, so the app opens at once; "early" holds changes made before the first answer of the sheet.
+let synced=false,early=[],first=null,base=null,opened;const ready=new Promise(r=>{opened=r});
+const cache={name:'moi-uroky-data',get(){try{const x=JSON.parse(localStorage.getItem(this.name));return x&&x.k===access&&COLS.every(k=>x.state[k])?x:null}catch{return null}},
+  set(){try{localStorage.setItem(this.name,JSON.stringify({k:access,state,early}))}catch{}},clear(){try{localStorage.removeItem(this.name)}catch{}}};
+const inSeries=(s,d)=>{const x=s.slots[d.slot];return!!x&&d.odate>=x.from&&(!x.to||d.odate<=x.to)};
+// Moves changes made on older records (each with the record it started from) onto "now": only the fields that were changed are
+// written, a record that someone has deleted meanwhile stays deleted.
+function rebase(list,old,now){let lost=0;const out=[];
+  for(const [k,i,d,was] of list){const cur=now[k][i];let n=d;
+    if(d&&cur){const s=old.slots[d.slot],b=was||(k==='lessons'&&s?{sid:s.sid,date:d.odate,time:s.time,dur:s.dur,status:'plan',slot:d.slot,odate:d.odate}:{});
+      n={...cur};for(const f of new Set([...Object.keys(b),...Object.keys(d)]))if(b[f]!==d[f])f in d?n[f]=d[f]:delete n[f]}
+    else if(d&&was){lost++;continue}
+    out.push([k,i,n]);put1(now,[k,i,n])}
+  const keep=out.filter(([k,i,d])=>{if(k!=='lessons'||!d?.slot||!inSeries(old,d)||inSeries(now,d)||list.some(x=>x[1]===i&&x[3]))return true;lost++;delete now[k][i];return false});
+  if(lost)setTimeout(()=>toast('Ці записи щойно змінив хтось інший. Перевірте, чи все правильно'),50);
+  return keep}
+const send=()=>sending??=new Promise(r=>setTimeout(r,0)).then(flush).finally(()=>{sending=null});
+const take=x=>{rev=x.rev;if(x.data){const old=state;state=x.data;
+    if(!synced){ops=rebase(early,old,state);early=[];synced=true;first=ops.length?send():null;opened()}
+    else for(const o of ops)put1(state,o);
+    cache.set();tell()}};
+function change(list){const from=base||state,l=list.map(([k,i,d])=>[k,i,d,from[k][i]||null]);
+  if(base)list=rebase(l,base,state);else list.forEach(o=>put1(state,o));
+  tell();if(!synced){early.push(...l);cache.set();return ready.then(()=>first)}
+  ops.push(...list);return send()}
 async function flush(){while(ops.length){const now=ops;ops=[];
   try{take(await call('push',rev,now))}
   catch(x){ops=[];rev='';await pull().catch(()=>{});throw Object.assign(new Error(x?.message||'save failed'),{code:/quota|storage/i.test(x?.message||'')?'quota_exceeded':'unavailable'})}}}
 async function pull(){const x=await call('pull',rev);take(x)}
-async function poll(){if(pulling||sending||document.hidden)return;pulling=true;const r=rev;
-  try{const x=await call('pull',r);if(!sending&&rev===r)take(x)}catch(x){console.error(x)}finally{pulling=false}}
+const note=m=>{if($('sync').textContent!==m)$('sync').textContent=m};
+async function poll(x){if(pulling||sending||document.hidden||!synced)return;pulling=true;const r=rev;if(x?.type)note('Синхронізація…');
+  try{const x=await call('pull',r);if(!sending&&rev===r)take(x)}catch(x){console.error(x)}finally{pulling=false;note('')}}
 const local={
   doc(p){const [k,id]=p.split('/');return{set:d=>change([[k,id,d]]),delete:()=>change([[k,id,null]]),
     onSnapshot(f){subs[k]=()=>{const d=state[k][id];f({exists:!!d,data:()=>d,metadata:{fromCache:false}})}}}},
@@ -207,6 +238,7 @@ function viewFin(){
   return `<div class="row bar"><h2>${MN[+mo.slice(5)-1]} ${mo.slice(0,4)}</h2><button class="sq" data-a="mo" data-v="-1" aria-label="Попередній місяць">‹</button><button class="sq" data-a="mo" data-v="1" aria-label="Наступний місяць">›</button></div>
   <div class="num big">${uah(M.in)}</div><div>отримано за місяць</div>
   <div class="figs"><div><div class="num">${uah(M.earn)}</div><span>за ${M.L.length?les(M.L.length):'проведені уроки'}</span></div><div><div class="num">${uah(exp)}</div><span>за заплановані уроки</span></div><div><div class="num ${debt?'hot':''}">${uah(debt)}</div><span>винні зараз</span></div></div>
+  ${sheetUrl?`<a class="sheet" href="${e(sheetUrl)}" target="_blank" rel="noopener">Відкрити Google Таблицю ↗</a>`:''}
   <section><h2>Отримано за пів року</h2>${six.map(x=>`<div class="m ${x.k===mo?'on':''}"><span>${MS[+x.k.slice(5)-1]}</span><i style="width:${x.v/mx*100}%"></i><span>${uah(x.v)}</span></div>`).join('')}</section>
   ${act.length?`<section><h2>По учнях</h2>${act.map(x=>`<div class="li"><div><b>${e(x.s.name)}</b><br><span class="mute">${les(x.l.length)} на ${uah(tot(x.l,'price'))}</span></div><b>${uah(tot(x.p,'amount'))}</b></div>`).join('')}</section>`:''}
   <section><h2>Оплати</h2>${M.P.sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<div class="li"><div><b>${e(kid(p.sid).name)}</b>, ${uah(p.amount)}<br><span class="mute">${nice(p.date)}${p.note?', '+e(p.note):''}</span></div><button class="bad" data-a="delpay" data-v="${e(p.id)}">Видалити</button></div>`).join('')||'<p class="mute">Цього місяця оплат ще не було.</p>'}</section>
@@ -215,9 +247,9 @@ function viewFin(){
 function setup(){if($('setup'))return;app.innerHTML=`<form id="setup"><h2>Почнімо з учнів</h2><p class="mute">Імена й ціну можна змінити будь-коли. Записи спільні: їх бачать і змінюють усі, хто має посилання.</p><label>Ціна уроку, ₴<input id="s_price" type="number" inputmode="numeric" min="1" step="any" required></label><label>Тривалість уроку, хв<input id="s_dur" type="number" inputmode="numeric" min="5" max="480" value="60" required></label>${[1,2,3,4].map(i=>`<label>Учень ${i}<input id="s_k${i}" autocomplete="off" maxlength="60" placeholder="Ім'я"></label>`).join('')}<button class="main" style="width:100%">Створити розклад</button><div class="row" style="margin-top:10px"><button type="button" data-a="backup">Відновити з копії</button></div></form>`}
 function render(){
   if(!live)return;
-  const first=!cfg.price&&!all('students').length;
-  $('nav').hidden=$('priceBtn').hidden=first;
-  if(first){if(got.students==='ok'&&got.settings==='ok')setup();return}
+  const empty=!cfg.price&&!all('students').length;
+  $('nav').hidden=empty&&synced;$('priceBtn').hidden=empty;app.inert=empty&&!synced;
+  if(empty&&synced){if(got.students==='ok'&&got.settings==='ok')setup();return}
   $('priceBtn').textContent=cfg.price?'Урок '+uah(cfg.price):'Вказати ціну';
   document.querySelectorAll('nav button').forEach(b=>b.dataset.v===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   const f=document.activeElement?.closest?.('#app [data-a]'),key=f&&[f.dataset.a,f.dataset.v];
@@ -234,7 +266,7 @@ const forms={
     go(){put('settings',{id:'main',price:+V('f_price'),dur:+V('f_dur')})}}),
   backup:()=>({h:`<h2>Резервна копія</h2><p class="mute">Записи зберігаються в Google Таблиці й спільні, тож хтось може змінити або видалити їх. Час від часу копіюйте їх і зберігайте в нотатках, щоб можна було повернути.</p>${all('students').length?'<button type="button" class="main" data-a="savecopy">Скопіювати всі записи</button><p></p>':''}<p id="f_msg" class="hot" role="status"></p><label>Відновити: вставте сюди копію<textarea id="f_copy" required autocomplete="off" spellcheck="false"></textarea></label><p class="mute">Відновлення замінить записи для всіх, хто користується посиланням.</p><div class="row"><button>Відновити</button><button type="button" data-a="close">Закрити</button></div>`,
     go(){const o=parseCopy(V('f_copy'));if(!o){$('f_msg').textContent='Це не схоже на повну копію записів. Нічого не змінено.';return false}
-      const old=dump(),had=all('students').length;run(()=>restoreAll(o).then(()=>toast('Записи відновлено',had?()=>run(()=>restoreAll(old)):null)))}}),
+      run(()=>ready.then(()=>{const old=dump(),had=all('students').length;return restoreAll(o).then(()=>toast('Записи відновлено',had?()=>run(()=>restoreAll(old)):null))}))}}),
   new:d=>({h:`<h2>Новий урок</h2>${kidSel()}${when({date:d,time:'16:00',dur:cfg.dur})}<label class="ck"><input id="f_rep" type="checkbox" checked>Повторювати щотижня</label><label class="til">Зафіксувати розклад<select id="f_to"><option value="0">Без кінцевої дати</option><option value="3">На 3 місяці</option><option value="6">На 6 місяців</option><option value="9">На 9 місяців</option><option value="12">На рік</option></select></label>${btns()}`,
     go(){const o={id:uid(),sid:V('f_sid'),time:V('f_time'),dur:+V('f_dur')},date=V('f_date');
       if($('f_rep').checked)put('slots',{...o,dow:dow(date),from:date,to:till(date,+V('f_to'))});else put('lessons',{...o,date,status:'plan'});wk=mon(date)}}),
@@ -250,7 +282,8 @@ const forms={
   pay:i=>{const b=bal(i);return{h:`<h2>Оплата: ${e(kid(i).name)}</h2>${fld('Сума, ₴','f_sum',`type="number" inputmode="decimal" min="1" step="any" required value="${b<0?-b:cfg.price||''}"`)}<div class="row" style="margin:0 0 14px">${cfg.price?[1,4,8].map(n=>`<button type="button" data-a="sum" data-v="${n*cfg.price}">${les(n)}</button>`).join(''):''}</div>${fld('Дата','f_date',`type="date" required value="${today()}"`)}${fld('Нотатка','f_note','maxlength="120" autocomplete="off" placeholder="Картка, готівка"')}${btns()}`,
     go(){put('payments',{id:uid(),sid:i,amount:+V('f_sum'),date:V('f_date'),note:V('f_note')});toast('Оплату додано')}}}
 };
-function open(k,v){const f=forms[k](v);if(!f)return;cur=[k,v];dlg.innerHTML=`<form id="df">${f.h}</form>`;$('df').onsubmit=x=>{x.preventDefault();if(f.go()===false)return;dlg.close();render()};if(!dlg.open)dlg.showModal()}
+function open(k,v){const f=forms[k](v);if(!f)return;cur=[k,v];dlg.innerHTML=`<form id="df">${f.h}</form>`;
+  const seen=Object.fromEntries(COLS.map(k=>[k,{...state[k]}]));$('df').onsubmit=x=>{x.preventDefault();base=seen;let ok;try{ok=f.go()}finally{base=null}if(ok===false)return;dlg.close();render()};if(!dlg.open)dlg.showModal()}
 dlg.addEventListener('close',()=>{cur=null;dlg.innerHTML=''});
 dlg.addEventListener('click',x=>{if(x.target===dlg)dlg.close()});
 // Ends a weekly series at a lesson; keep=true leaves that lesson itself in place.
@@ -305,13 +338,17 @@ async function start(d){
   if(TABS.includes(d?.tab))tab=d.tab;if(d?.wk)wk=d.wk;if(d?.vw)vw=d.vw;if(d?.cm)cm=d.cm;if(d?.mo)mo=d.mo;if(d?.f?.length||d?.cur)restore=d;
   if(!access)return say('Відкрийте застосунок за повним посиланням, яке вам надіслали: у ньому є ключ доступу.');
   store=local;const bad=()=>{};
-  const slow=setTimeout(()=>say('Записи довго завантажуються. Перевірте інтернет, сторінка продовжує спроби.'),10000);
+  const c=cache.get();if(c){state=c.state;early=c.early||[];if(early.length)run(()=>ready.then(()=>first))}
+  findSheet();note('Синхронізація…');const slow=setTimeout(()=>note('Синхронізація триває довше. Перевірте інтернет'),12000);
   const K=['students','slots','lessons','payments','settings'];
   const mark=(k,s)=>{got[k]=s.metadata.fromCache&&got[k]!=='ok'?'cache':'ok';live=K.every(x=>got[x]);render();if(live&&(app.querySelector('.bar')||$('setup')))fill()};
   for(const k of K.slice(0,4))store.collection(k).onSnapshot(s=>{db[k]=new Map(s.docs.map(x=>[x.id,{...x.data(),id:x.id}]));mark(k,s)},bad);
   store.doc('settings/main').onSnapshot(s=>{cfg={price:0,dur:60,...(s.exists?s.data():{})};mark('settings',s)},bad);
-  for(let n=0;;n++)try{await pull();break}catch(x){console.error(x);if(x.key){clearTimeout(slow);return say('Це посилання вже не діє. Попросіть нове.')}if(/вкладц|вкладку/i.test(x?.message||'')){clearTimeout(slow);say(x.message)}await new Promise(r=>setTimeout(r,Math.min(30000,2000*2**n)))}
-  clearTimeout(slow);tell();
+  tell();
+  for(let n=0;;n++)try{await pull();break}catch(x){console.error(x);
+    if(x.key){clearTimeout(slow);note('');cache.clear();live=false;$('nav').hidden=$('priceBtn').hidden=true;app.inert=false;if(dlg.open)dlg.close();return say('Це посилання вже не діє. Попросіть нове.')}
+    note(/вкладц|вкладку/i.test(x?.message||'')?x.message:'Немає зв’язку, пробую ще раз…');await new Promise(r=>setTimeout(r,Math.min(30000,2000*2**n)))}
+  clearTimeout(slow);note('');
   setInterval(poll,30000);document.addEventListener('visibilitychange',poll)}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({tab,wk,vw,cm,mo,cur,f:values()}));
 hot?.ready?hot.ready(start):start(hot?.data);
