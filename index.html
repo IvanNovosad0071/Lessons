@@ -96,7 +96,7 @@ const addM=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1,12);return S
 const TABS=['rozklad','uchni','finansy'];
 // Records are shared: they live in a Google Sheet, behind the Apps Script at API (source in google-script.gs).
 // The access key comes from the link (#k=...) and is never part of this public code.
-const API='https://script.google.com/macros/s/AKfycbw71GX4y9zUdtBmsokbfz4PlAtAaf205v42XbasVpWpt6jHNvFjNDQQMnV1sOnaSCer/exec';
+const API='https://script.google.com/macros/s/AKfycbyDqtFcsWkxxXj4R80EnpUKEWpgOLcI2GFbcfhz_blUTMjQE1-_hUjZ-YU8eiyzG-PyEw/exec';
 const mem={get(){try{return localStorage.getItem('moi-uroky-key')||''}catch{return''}},set(v){try{localStorage.setItem('moi-uroky-key',v)}catch{}}};
 const access=(location.hash.match(/^#k=([\w-]+)$/)||[])[1]||mem.get();
 if(access){mem.set(access);try{history.replaceState(null,'','#k='+access)}catch{}}
