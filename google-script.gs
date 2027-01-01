@@ -1,6 +1,6 @@
+/** @OnlyCurrentDoc */
+// Скрипт створено з самої таблиці (Розширення, Apps Script), тому він має доступ лише до неї.
 // «Мої уроки»: зв'язок між сторінкою на GitHub і Google Таблицею власниці цього скрипта.
-var SHEET_ID = 'ВСТАВТЕ_НОМЕР_ТАБЛИЦІ';
-
 // Запустіть один раз кнопкою Run: створить вкладки в таблиці й перенесе туди вже внесені записи.
 function setup() {
   var d = JSON.parse(pull('')).data;
@@ -120,7 +120,7 @@ function locked_(f) {
 
 // Вкладки впізнаємо за внутрішнім номером, тож їх можна перейменовувати.
 function tabs_(store) {
-  var ss = SpreadsheetApp.openById(SHEET_ID), ids = JSON.parse(store.getProperty('tabs') || 'null'), out = {};
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), ids = JSON.parse(store.getProperty('tabs') || 'null'), out = {};
   if (!ids) {
     ids = {};
     COLS.forEach(function (c) { ids[c] = makeTab_(ss, TABS[c]).getSheetId(); });
