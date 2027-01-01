@@ -65,11 +65,14 @@ main{padding-block:20px 90px}
 .m{display:grid;grid-template-columns:44px 1fr 92px;gap:10px;align-items:center;margin-bottom:8px}.m i{display:block;height:20px;border-radius:10px;background:#cfe0e0;min-width:2px}.m.on i{background:#7fb0b5}.m span:last-child{text-align:end}
 section{margin-bottom:30px}section h2{font-size:19px;margin-bottom:12px}
 .li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
-label{display:grid;gap:5px;font-size:15px;font-weight:500;margin-bottom:12px}
+label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:15px;font-weight:500;margin-bottom:12px}
 textarea{font:inherit;color:inherit;height:110px;resize:vertical}
-input,select,textarea{width:100%;min-height:46px;font-size:16px;font-weight:400;padding:8px 12px;border:1.5px solid #c3cfcd;border-radius:14px;background:var(--card)}
+input,select,textarea{width:100%;min-width:0;max-width:100%;margin:0;min-height:46px;font-size:16px;font-weight:400;padding:8px 12px;border:1.5px solid #c3cfcd;border-radius:14px;background:var(--card)}
 label.ck{display:flex;align-items:center;gap:10px;min-height:44px}.ck input{width:22px;min-height:22px;height:22px;accent-color:var(--blue)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+/* iPhones size and centre date and time fields their own way, so they spill out of the grid unless reset. */
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;height:46px;line-height:normal;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}
 #setup{max-width:460px;margin:auto}#setup h2{font-size:24px;margin:6px 0 10px}
 dialog{border:0;border-radius:26px;padding:20px;width:min(440px,calc(100vw - 24px));max-height:90vh;overflow:auto;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#2f3e4280}dialog h2{font-size:20px;margin-bottom:16px}dialog .row{margin-top:10px}
@@ -139,8 +142,11 @@ function toast(m,undo){$('tmsg').textContent=m;$('undo').hidden=!undo;$('undo').
 const run=f=>{const r=chain.then(f);chain=r.catch(x=>{console.error(x);toast(x?.code==='quota_exceeded'?'Сховище заповнене, запис не збережено':'Не збереглося. Перевірте інтернет і спробуйте ще раз')});return chain};
 const put=(c,o)=>{const {id,virtual,...d}=o;const w=store.doc(c+'/'+id).set(JSON.parse(JSON.stringify(d)));w.catch(()=>{});return run(()=>w)},del=(c,i)=>{const w=store.doc(c+'/'+i).delete();w.catch(()=>{});return run(()=>w)};
 
+// A lesson deleted out of a weekly series stays as a cancelled record of 0 minutes, so the series does not bring it back.
+const gone=l=>l.status==='cancel'&&+l.dur===0;
+const planned=(s,l)=>!!s&&l.odate>=s.from&&(!s.to||l.odate<=s.to),single=(s,l)=>plus(l.odate,-7)<s.from&&!!s.to&&plus(l.odate,7)>s.to;
 function occ(a,b){
-  const out=all('lessons').filter(l=>l.date>=a&&l.date<=b);
+  const out=all('lessons').filter(l=>l.date>=a&&l.date<=b&&!gone(l));
   for(const s of all('slots'))for(let d=plus(a,(s.dow-dow(a)+7)%7);d<=b;d=plus(d,7)){
     const id=s.id+'_'+d;
     if(d>=s.from&&(!s.to||d<=s.to)&&!db.lessons.has(id))out.push({id,sid:s.sid,date:d,odate:d,time:s.time,dur:s.dur,status:'plan',slot:s.id,virtual:true})}
@@ -222,7 +228,7 @@ const forms={
     go(){const o={id:uid(),sid:V('f_sid'),time:V('f_time'),dur:+V('f_dur')},date=V('f_date');
       if($('f_rep').checked)put('slots',{...o,dow:dow(date),from:date,to:till(date,+V('f_to'))});else put('lessons',{...o,date,status:'plan'});wk=mon(date)}}),
   lesson:i=>{const l=find(i);if(!l)return;const s=l.slot&&db.slots.get(l.slot),on=s&&(!s.to||s.to>l.odate||(s.to===l.odate&&l.status==='plan'));
-    return{h:`<h2>${e(kid(l.sid).name)}</h2>${on?`<p class="mute">Щотижня, ${s.to?'до '+D(s.to).getDate()+' '+MG[D(s.to).getMonth()]+' '+s.to.slice(0,4):'без кінцевої дати'}</p>`:''}${kidSel(l.sid)}${when(l)}${on&&l.status==='plan'?'<label>Що змінити<select id="f_scope"><option value="one">Лише цей урок</option><option value="all">Цей і всі наступні</option></select></label>':''}${btns(`<button type="button" data-a="cancel" data-v="${e(i)}">${l.status==='cancel'?'Повернути урок':'Скасувати урок'}</button>${on?`<button type="button" class="bad" data-a="stop" data-v="${e(i)}">Зупинити повторення</button>`:''}${s?'':`<button type="button" class="bad" data-a="dellesson" data-v="${e(i)}">Видалити</button>`}`)}`,
+    return{h:`<h2>${e(kid(l.sid).name)}</h2>${on?`<p class="mute">Щотижня, ${s.to?'до '+D(s.to).getDate()+' '+MG[D(s.to).getMonth()]+' '+s.to.slice(0,4):'без кінцевої дати'}</p>`:''}${kidSel(l.sid)}${when(l)}${on&&l.status==='plan'?'<label>Що змінити<select id="f_scope"><option value="one">Лише цей урок</option><option value="all">Цей і всі наступні</option></select></label>':''}${btns(`<button type="button" data-a="cancel" data-v="${e(i)}">${l.status==='cancel'?'Повернути урок':'Скасувати урок'}</button>${on?`<button type="button" class="bad" data-a="stop" data-v="${e(i)}">Зупинити повторення</button>`:''}<button type="button" class="bad" data-a="dellesson" data-v="${e(i)}">${planned(s,l)&&!single(s,l)?'Видалити цей урок':'Видалити'}</button>`)}`,
     go(){const n={sid:V('f_sid'),date:V('f_date'),time:V('f_time'),dur:+V('f_dur')};
       if($('f_scope')?.value==='all'){const to=s.to&&s.to<n.date?n.date:s.to||null;cut(l,false);put('slots',{id:uid(),sid:n.sid,time:n.time,dur:n.dur,dow:dow(n.date),from:n.date,to})}
       else{put('lessons',{...l,...n});const p=db.payments.get('p_'+i);if(p&&p.sid!==n.sid)put('payments',{...p,sid:n.sid})}
@@ -257,7 +263,12 @@ const acts={
   cancel(v){const l=find(v),old={...l};delete l.price;put('lessons',{...l,status:l.status==='cancel'?'plan':'cancel'});dlg.close();
     if(old.status!=='cancel')toast(db.payments.has('p_'+v)?'Урок скасовано, оплата лишилась наперед':'Урок скасовано',()=>old.virtual?del('lessons',v):put('lessons',old))},
   stop(v){const l=find(v),b=cut(l,l.status!=='plan');dlg.close();toast('Повторення зупинено',()=>putAll(b))},
-  dellesson(v){const l=find(v),p=db.payments.get('p_'+v);del('lessons',v);if(p)del('payments',p.id);dlg.close();toast(p?'Урок і його оплату видалено':'Урок видалено',()=>{put('lessons',l);if(p)put('payments',{...p})})},
+  dellesson(v){const l=find(v);if(!l){dlg.close();return}
+    const p=db.payments.get('p_'+v),s=l.slot&&db.slots.get(l.slot),back=[];
+    if(planned(s,l)&&!single(s,l)){const {price,...x}=l;put('lessons',{...x,status:'cancel',dur:0})}
+    else{if(!l.virtual)del('lessons',v);if(planned(s,l)){back.push(['slots',{...s}]);del('slots',s.id)}}
+    if(p){back.push(['payments',{...p}]);del('payments',p.id)}
+    dlg.close();toast(p?'Урок і його оплату видалено':'Урок видалено',()=>{l.virtual?db.lessons.has(v)&&del('lessons',v):put('lessons',l);putAll(back)})},
   delpay(v){const p={...db.payments.get(v)};del('payments',v);toast('Оплату видалено',()=>put('payments',p))},
   delkid(v){const s={...kid(v)},t=today(),b=[['students',s]];
     for(const x of all('slots'))if(x.sid===v&&(!x.to||x.to>=t)){b.push(['slots',{...x}]);x.from>=t?del('slots',x.id):put('slots',{...x,to:plus(t,-1)})}
