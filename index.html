@@ -142,11 +142,21 @@ function toast(m,undo){$('tmsg').textContent=m;$('undo').hidden=!undo;$('undo').
 const run=f=>{const r=chain.then(f);chain=r.catch(x=>{console.error(x);toast(x?.code==='quota_exceeded'?'Сховище заповнене, запис не збережено':'Не збереглося. Перевірте інтернет і спробуйте ще раз')});return chain};
 const put=(c,o)=>{const {id,virtual,...d}=o;const w=store.doc(c+'/'+id).set(JSON.parse(JSON.stringify(d)));w.catch(()=>{});return run(()=>w)},del=(c,i)=>{const w=store.doc(c+'/'+i).delete();w.catch(()=>{});return run(()=>w)};
 
-// A lesson deleted out of a weekly series stays as a cancelled record of 0 minutes, so the series does not bring it back.
-const gone=l=>l.status==='cancel'&&+l.dur===0;
-const planned=(s,l)=>!!s&&l.odate>=s.from&&(!s.to||l.odate<=s.to),single=(s,l)=>plus(l.odate,-7)<s.from&&!!s.to&&plus(l.odate,7)>s.to;
+// Deleting one lesson out of a weekly series splits it in two around that date. The parts share the id before "--".
+const root=i=>i.split('--')[0],rest=(s,d)=>all('slots').filter(x=>x.id!==s.id&&root(x.id)===root(s.id)&&x.from>d);
+const ends=s=>{const p=rest(s,s.from);return p.length?p.some(x=>!x.to)?null:p.map(x=>x.to).sort().pop():s.to||null};
+// Applies [collection, id, record or null] changes and returns the way back.
+function apply(list){const go=x=>x.forEach(([c,i,o])=>o?put(c,{...o,id:i}):del(c,i)),now=list.filter(([c,i,o])=>o||db[c].has(i)),back=now.map(([c,i])=>[c,i,db[c].get(i)||null]);go(now);return()=>go(back)}
+function without(l){const s=db.slots.get(l.slot),o=l.odate;if(!s||o<s.from||(s.to&&o>s.to))return[];
+  const prev=plus(o,-7),next=plus(o,7),before=prev>=s.from,after=!s.to||next<=s.to;
+  if(!before)return[['slots',s.id,after?{...s,from:next}:null]];
+  const out=[['slots',s.id,{...s,to:prev}]];if(!after)return out;
+  const id=root(s.id)+'--'+uid();out.push(['slots',id,{...s,from:next}]);
+  for(const x of all('lessons'))if(x.slot===s.id&&x.odate>o){const n=id+'_'+x.odate,p=db.payments.get('p_'+x.id);out.push(['lessons',x.id,null],['lessons',n,{...x,slot:id}]);
+    if(p)out.push(['payments',p.id,null],['payments','p_'+n,{...p,lesson:n}])}
+  return out}
 function occ(a,b){
-  const out=all('lessons').filter(l=>l.date>=a&&l.date<=b&&!gone(l));
+  const out=all('lessons').filter(l=>l.date>=a&&l.date<=b);
   for(const s of all('slots'))for(let d=plus(a,(s.dow-dow(a)+7)%7);d<=b;d=plus(d,7)){
     const id=s.id+'_'+d;
     if(d>=s.from&&(!s.to||d<=s.to)&&!db.lessons.has(id))out.push({id,sid:s.sid,date:d,odate:d,time:s.time,dur:s.dur,status:'plan',slot:s.id,virtual:true})}
@@ -227,10 +237,10 @@ const forms={
   new:d=>({h:`<h2>Новий урок</h2>${kidSel()}${when({date:d,time:'16:00',dur:cfg.dur})}<label class="ck"><input id="f_rep" type="checkbox" checked>Повторювати щотижня</label><label class="til">Зафіксувати розклад<select id="f_to"><option value="0">Без кінцевої дати</option><option value="3">На 3 місяці</option><option value="6">На 6 місяців</option><option value="9">На 9 місяців</option><option value="12">На рік</option></select></label>${btns()}`,
     go(){const o={id:uid(),sid:V('f_sid'),time:V('f_time'),dur:+V('f_dur')},date=V('f_date');
       if($('f_rep').checked)put('slots',{...o,dow:dow(date),from:date,to:till(date,+V('f_to'))});else put('lessons',{...o,date,status:'plan'});wk=mon(date)}}),
-  lesson:i=>{const l=find(i);if(!l)return;const s=l.slot&&db.slots.get(l.slot),on=s&&(!s.to||s.to>l.odate||(s.to===l.odate&&l.status==='plan'));
-    return{h:`<h2>${e(kid(l.sid).name)}</h2>${on?`<p class="mute">Щотижня, ${s.to?'до '+D(s.to).getDate()+' '+MG[D(s.to).getMonth()]+' '+s.to.slice(0,4):'без кінцевої дати'}</p>`:''}${kidSel(l.sid)}${when(l)}${on&&l.status==='plan'?'<label>Що змінити<select id="f_scope"><option value="one">Лише цей урок</option><option value="all">Цей і всі наступні</option></select></label>':''}${btns(`<button type="button" data-a="cancel" data-v="${e(i)}">${l.status==='cancel'?'Повернути урок':'Скасувати урок'}</button>${on?`<button type="button" class="bad" data-a="stop" data-v="${e(i)}">Зупинити повторення</button>`:''}<button type="button" class="bad" data-a="dellesson" data-v="${e(i)}">${planned(s,l)&&!single(s,l)?'Видалити цей урок':'Видалити'}</button>`)}`,
+  lesson:i=>{const l=find(i);if(!l)return;const s=l.slot&&db.slots.get(l.slot),end=s&&ends(s),on=s&&(!end||end>l.odate||(end===l.odate&&l.status==='plan'));
+    return{h:`<h2>${e(kid(l.sid).name)}</h2>${on?`<p class="mute">Щотижня, ${end?'до '+D(end).getDate()+' '+MG[D(end).getMonth()]+' '+end.slice(0,4):'без кінцевої дати'}</p>`:''}${kidSel(l.sid)}${when(l)}${on&&l.status==='plan'?'<label>Що змінити<select id="f_scope"><option value="one">Лише цей урок</option><option value="all">Цей і всі наступні</option></select></label>':''}${btns(`<button type="button" data-a="cancel" data-v="${e(i)}">${l.status==='cancel'?'Повернути урок':'Скасувати урок'}</button>${on?`<button type="button" class="bad" data-a="stop" data-v="${e(i)}">Зупинити повторення</button>`:''}<button type="button" class="bad" data-a="dellesson" data-v="${e(i)}">${on?'Видалити цей урок':'Видалити'}</button>`)}`,
     go(){const n={sid:V('f_sid'),date:V('f_date'),time:V('f_time'),dur:+V('f_dur')};
-      if($('f_scope')?.value==='all'){const to=s.to&&s.to<n.date?n.date:s.to||null;cut(l,false);put('slots',{id:uid(),sid:n.sid,time:n.time,dur:n.dur,dow:dow(n.date),from:n.date,to})}
+      if($('f_scope')?.value==='all'){const to=end&&end<n.date?n.date:end;cut(l,false);put('slots',{id:uid(),sid:n.sid,time:n.time,dur:n.dur,dow:dow(n.date),from:n.date,to})}
       else{put('lessons',{...l,...n});const p=db.payments.get('p_'+i);if(p&&p.sid!==n.sid)put('payments',{...p,sid:n.sid})}
       wk=mon(n.date)}}},
   kid:i=>{const s=i?{...kid(i)}:{name:'',note:''};return{h:`<h2>${i?'Дані учня':'Новий учень'}</h2>${fld("Ім'я",'f_name',`required maxlength="60" autocomplete="off" value="${e(s.name)}"`)}${fld('Нотатка','f_note',`maxlength="200" autocomplete="off" placeholder="Телефон, рівень, підручник" value="${e(s.note)}"`)}${btns(i?`<button type="button" class="bad" data-a="delkid" data-v="${e(i)}">Прибрати учня</button>`:'')}`,
@@ -242,8 +252,8 @@ function open(k,v){const f=forms[k](v);if(!f)return;cur=[k,v];dlg.innerHTML=`<fo
 dlg.addEventListener('close',()=>{cur=null;dlg.innerHTML=''});
 dlg.addEventListener('click',x=>{if(x.target===dlg)dlg.close()});
 // Ends a weekly series at a lesson; keep=true leaves that lesson itself in place.
-function cut(l,keep){const s=db.slots.get(l.slot);if(!s)return[];const back=[['slots',{...s}]],to=keep?l.odate:plus(l.odate,-1);
-  for(const x of all('lessons'))if(x.slot===s.id&&x.status==='plan'&&(keep?x.odate>l.odate:x.odate>=l.odate)){back.push(['lessons',{...x}]);del('lessons',x.id)}
+function cut(l,keep){const s=db.slots.get(l.slot);if(!s)return[];const later=rest(s,l.odate),back=[s,...later].map(x=>['slots',{...x}]),own=back.map(x=>x[1].id),to=keep?l.odate:plus(l.odate,-1);later.forEach(x=>del('slots',x.id));
+  for(const x of all('lessons'))if(own.includes(x.slot)&&x.status==='plan'&&(keep?x.odate>l.odate:x.odate>=l.odate)){back.push(['lessons',{...x}]);del('lessons',x.id)}
   to<s.from?del('slots',s.id):put('slots',{...s,to});return back}
 const putAll=b=>b.forEach(x=>put(...x));
 
@@ -263,12 +273,8 @@ const acts={
   cancel(v){const l=find(v),old={...l};delete l.price;put('lessons',{...l,status:l.status==='cancel'?'plan':'cancel'});dlg.close();
     if(old.status!=='cancel')toast(db.payments.has('p_'+v)?'Урок скасовано, оплата лишилась наперед':'Урок скасовано',()=>old.virtual?del('lessons',v):put('lessons',old))},
   stop(v){const l=find(v),b=cut(l,l.status!=='plan');dlg.close();toast('Повторення зупинено',()=>putAll(b))},
-  dellesson(v){const l=find(v);if(!l){dlg.close();return}
-    const p=db.payments.get('p_'+v),s=l.slot&&db.slots.get(l.slot),back=[];
-    if(planned(s,l)&&!single(s,l)){const {price,...x}=l;put('lessons',{...x,status:'cancel',dur:0})}
-    else{if(!l.virtual)del('lessons',v);if(planned(s,l)){back.push(['slots',{...s}]);del('slots',s.id)}}
-    if(p){back.push(['payments',{...p}]);del('payments',p.id)}
-    dlg.close();toast(p?'Урок і його оплату видалено':'Урок видалено',()=>{l.virtual?db.lessons.has(v)&&del('lessons',v):put('lessons',l);putAll(back)})},
+  dellesson(v){const l=find(v);dlg.close();if(!l)return;const p=db.payments.get('p_'+v);
+    toast(p?'Урок і його оплату видалено':'Урок видалено',apply([['lessons',v,null],['payments','p_'+v,null],...without(l)]))},
   delpay(v){const p={...db.payments.get(v)};del('payments',v);toast('Оплату видалено',()=>put('payments',p))},
   delkid(v){const s={...kid(v)},t=today(),b=[['students',s]];
     for(const x of all('slots'))if(x.sid===v&&(!x.to||x.to>=t)){b.push(['slots',{...x}]);x.from>=t?del('slots',x.id):put('slots',{...x,to:plus(t,-1)})}
