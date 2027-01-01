@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Мої уроки</title>
+<meta name="claude:search" content="Застосунок репетитора: тижневий розклад індивідуальних уроків у вигляді шкільного щоденника, список учнів з балансом і облік оплат. Є вигляд на тиждень і на місяць наперед. Можна додавати разові та щотижневі уроки, позначати їх проведеними чи оплаченими, бачити борги та дохід за місяць. Tutor planner, lesson schedule and income tracker with soft pastel colours and rounded cards.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#faf7f0;--card:#fff;--ink:#2f3e42;--mute:#5f6d70;--line:#e6e2d6;--blue:#3f7680;--link:#3f7680;--hot:#9c4a1c;--soft:#e6eeec}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{line-height:1.2;margin:0;font-weight:800}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:22px;padding:8px 18px;background:var(--soft);cursor:pointer;font-weight:700}
+button.main{background:var(--blue);color:#fff}button.bad{color:var(--hot)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.in{max-width:1080px;margin:auto;padding-inline:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sp{justify-content:space-between}
+.mute{color:var(--mute)}.hot{color:var(--hot)}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding-top:18px}
+header h1{font-size:26px}
+header button{background:var(--card)}
+nav{display:flex;gap:4px;margin-top:14px;padding:4px;border-radius:26px;background:var(--soft);max-width:460px}
+nav button{flex:1;background:none;padding-inline:6px;color:var(--mute)}
+nav button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px #3f768026}
+</style>
+<header><div class="in"><div class="row sp"><h1>Мої уроки</h1><button data-a="settings" id="priceBtn" hidden></button></div>
+<nav id="nav" aria-label="Розділи" hidden><button data-a="tab" data-v="rozklad">Розклад</button><button data-a="tab" data-v="uchni">Учні</button><button data-a="tab" data-v="finansy">Фінанси</button></nav></div></header>
+<style>
+main{padding-block:20px 90px}
+.bar{margin-bottom:14px}.bar h2{font-size:19px;flex:1}
+.bar .sq{width:44px;padding:0;font-size:20px;background:var(--card)}
+.nudge{width:100%;text-align:start;margin-bottom:14px;background:#fde8d6;color:var(--hot)}
+.spread{display:grid;gap:0 14px}
+@media(min-width:760px){.spread{grid-template-columns:1fr 1fr}}
+@media(max-width:759px){.spread>div{display:contents}.sum{order:1}}
+.day{display:grid;grid-template-columns:50px 1fr 44px;gap:8px;padding:10px 10px 10px 14px;margin-bottom:8px;border-radius:22px;background:var(--card);min-height:64px;align-items:start}
+.day .d{font-size:14px;line-height:1.25;color:var(--mute)}.day .d b{display:block;font-size:20px;font-weight:800;color:var(--ink)}
+.day.now{box-shadow:inset 0 0 0 2px #a9cdd0}.day.now .d{font-size:13px}.day.now .d,.day.now .d b{color:var(--hot)}
+.add{width:44px;height:44px;padding:0;font-size:22px;color:var(--link)}
+.les{display:flex;align-items:stretch;border-radius:16px;background:var(--c);margin-bottom:6px;overflow:hidden;min-height:44px}
+.les button{background:none;border-radius:0}
+.les .open{flex:1;text-align:start;padding:7px 10px;line-height:1.25}.les .open b{display:block;overflow-wrap:anywhere}.les small{font-size:14px;font-weight:600}
+.les .tg{width:44px;padding:6px;display:grid;place-items:center}
+.les .tg i{font-style:normal;width:30px;height:30px;border-radius:50%;background:#ffffff99;display:grid;place-items:center;font-size:15px;color:#5f6d70}
+.les .tg[aria-pressed=true] i{background:var(--blue);color:#fff}
+.les.cancel{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--mute)}.les.cancel b{text-decoration:line-through}
+.sw{display:flex;gap:6px;margin-bottom:10px}.sw button{background:none;color:var(--mute)}.sw button[aria-pressed=true]{background:#cfe0e0;color:var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.wd{text-align:center;font-size:14px;color:var(--mute)}
+.cell{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:74px;padding:5px 3px;border-radius:12px;background:var(--card);font-size:14px}.cell b{text-align:center}
+.cell.now{box-shadow:inset 0 0 0 2px #a9cdd0}.cell.now b{color:var(--hot)}
+.p{border-radius:8px;font-size:13px;line-height:1.5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cell .p{text-align:center}.p em{display:none;font-style:normal}
+@media(min-width:760px){.cell{min-height:96px;padding:6px}.cell .p{text-align:start;padding:1px 7px}.p em{display:inline}}
+.who{margin-top:12px}.who .p{padding:5px 12px;border-radius:14px;font-size:14px}
+.ck:has(input:not(:checked))+.til{display:none}
+.sum{padding:16px 0}.sum .num{font-size:19px}
+.st{display:grid;gap:10px;padding:16px;border-radius:24px;background:var(--c);margin-bottom:12px}
+.st h3{font-size:19px;overflow-wrap:anywhere}.st .num{font-size:21px}.st button{background:#ffffffb3}
+.cols{display:grid;gap:12px}@media(min-width:700px){.cols{grid-template-columns:1fr 1fr}.cols .st{margin:0}}
+.big{font-size:clamp(34px,10vw,48px)}
+.figs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:var(--card);border-radius:22px;padding:16px;margin:16px 0 26px}.figs .num{font-size:clamp(15px,4.2vw,21px)}.figs span{font-size:14px}
+.m{display:grid;grid-template-columns:44px 1fr 92px;gap:10px;align-items:center;margin-bottom:8px}.m i{display:block;height:20px;border-radius:10px;background:#cfe0e0;min-width:2px}.m.on i{background:#7fb0b5}.m span:last-child{text-align:end}
+section{margin-bottom:30px}section h2{font-size:19px;margin-bottom:12px}
+.li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+label{display:grid;gap:5px;font-size:15px;font-weight:500;margin-bottom:12px}
+input,select{width:100%;min-height:46px;font-size:16px;font-weight:400;padding:8px 12px;border:1.5px solid #c3cfcd;border-radius:14px;background:var(--card)}
+label.ck{display:flex;align-items:center;gap:10px;min-height:44px}.ck input{width:22px;min-height:22px;height:22px;accent-color:var(--blue)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#setup{max-width:460px;margin:auto}#setup h2{font-size:24px;margin:6px 0 10px}
+dialog{border:0;border-radius:26px;padding:20px;width:min(440px,calc(100vw - 24px));max-height:90vh;overflow:auto;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#2f3e4280}dialog h2{font-size:20px;margin-bottom:16px}dialog .row{margin-top:10px}
+#toast{position:fixed;inset:auto 16px 20px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);border-radius:20px;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:9}
+#toast button{background:none;color:inherit;text-decoration:underline}
+</style>
+<main class="in" id="app"><p class="mute">Відкриваю ваш розклад…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button id="undo">Повернути</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),app=$('app'),dlg=$('dlg');
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const C=['#fdeac2','#d8eaf7','#d9efe3','#e5def6','#fde0cf','#e6ebc8'];
+const WD=['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],MG=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'],MN=['Січень','Лютий','Березень','Квітень','Травень','Червень','Липень','Серпень','Вересень','Жовтень','Листопад','Грудень'],MS=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
+const D=s=>new Date(s+'T12:00:00'),p2=n=>String(n).padStart(2,'0'),S=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const today=()=>S(new Date()),plus=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return S(d)},dow=s=>(D(s).getDay()+6)%7,mon=s=>plus(s,-dow(s));
+const nice=s=>WD[dow(s)]+', '+D(s).getDate()+' '+MG[D(s).getMonth()];
+const uah=n=>Math.round(n||0).toLocaleString('uk-UA')+' ₴';
+const les=n=>{const a=n%10,b=n%100;return n+' '+(a===1&&b!==11?'урок':a>1&&a<5&&(b<12||b>14)?'уроки':'уроків')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3),end=l=>{const m=mins(l.time)+ +l.dur;return p2(Math.floor(m/60)%24)+':'+p2(m%60)};
+const addM=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5)-1+n,1,12);return S(d).slice(0,7)};
+const TABS=['rozklad','uchni','finansy'];
+const db={},got={};let store=null,cfg={price:0,dur:60},live=false,tab='rozklad',wk=mon(today()),vw='w',cm=today().slice(0,7),mo=today().slice(0,7),cur=null,restore=null,chain=Promise.resolve(),tt;
+const all=k=>[...(db[k]||new Map()).values()];
+const kids=()=>all('students').filter(s=>!s.archived).sort((a,b)=>a.n-b.n),kid=i=>db.students.get(i)||{name:'Учень',c:0},col=i=>C[(kid(i).c||0)%C.length];
+
+function toast(m,undo){$('tmsg').textContent=m;$('undo').hidden=!undo;$('undo').onclick=()=>{$('toast').hidden=true;undo()};$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,undo?7000:3500)}
+const run=f=>{const r=chain.then(f);chain=r.catch(x=>{console.error(x);toast(x?.code==='quota_exceeded'?'Сховище заповнене, запис не збережено':'Не збереглося. Перевірте інтернет і спробуйте ще раз')});return chain};
+const put=(c,o)=>{const {id,virtual,...d}=o;return run(()=>store.doc(c+'/'+id).set(JSON.parse(JSON.stringify(d))))},del=(c,i)=>run(()=>store.doc(c+'/'+i).delete());
+
+function occ(a,b){
+  const out=all('lessons').filter(l=>l.date>=a&&l.date<=b);
+  for(const s of all('slots'))for(let d=plus(a,(s.dow-dow(a)+7)%7);d<=b;d=plus(d,7)){
+    const id=s.id+'_'+d;
+    if(d>=s.from&&(!s.to||d<=s.to)&&!db.lessons.has(id))out.push({id,sid:s.sid,date:d,odate:d,time:s.time,dur:s.dur,status:'plan',slot:s.id,virtual:true})}
+  return out.sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time))}
+const find=i=>{if(db.lessons.has(i))return{...db.lessons.get(i)};const d=i.slice(-10);return occ(d,d).find(l=>l.id===i)};
+const pays=i=>all('payments').filter(p=>p.sid===i),done=i=>all('lessons').filter(l=>l.sid===i&&l.status==='done');
+const tot=(a,k)=>a.reduce((s,x)=>s+(+x[k]||0),0),bal=i=>tot(pays(i),'amount')-tot(done(i),'price');
+function covered(){const ok=new Set();
+  for(const s of all('students')){let pool=tot(pays(s.id).filter(p=>!p.lesson),'amount');
+    for(const l of done(s.id).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))){if(db.payments.has('p_'+l.id))continue;if(pool>=l.price){pool-=l.price;ok.add(l.id)}else break}}
+  for(const p of all('payments'))if(p.lesson)ok.add(p.lesson);return ok}
+
+const sw=()=>`<div class="sw"><button data-a="vw" data-v="w" aria-pressed="${vw==='w'}">Тиждень</button><button data-a="vw" data-v="m" aria-pressed="${vw==='m'}">Місяць</button></div>`;
+function viewMonth(){
+  const f=cm+'-01',last=plus(addM(cm,1)+'-01',-1),a=mon(f),L=occ(f,last).filter(l=>l.status!=='cancel'),t=today(),n=dow(f)+D(last).getDate();
+  const cell=i=>{const d=plus(a,i);if(d<f||d>last)return'<span></span>';const X=L.filter(l=>l.date===d);
+    return `<button class="cell ${d===t?'now':''}" data-a="today" data-v="${d}" aria-label="${nice(d)}: ${X.length?X.map(l=>e(l.time+' '+kid(l.sid).name)).join(', '):'уроків немає'}"><b>${D(d).getDate()}</b>${X.map(l=>`<span class="p" style="background:${col(l.sid)}">${e(l.time)}<em> ${e(kid(l.sid).name)}</em></span>`).join('')}</button>`};
+  const who=[...new Set(L.map(l=>l.sid))];
+  return `${sw()}<div class="row bar"><h2>${MN[+cm.slice(5)-1]} ${cm.slice(0,4)}</h2>${cm!==t.slice(0,7)?'<button data-a="cm" data-v="0">Сьогодні</button>':''}<button class="sq" data-a="cm" data-v="-1" aria-label="Попередній місяць">‹</button><button class="sq" data-a="cm" data-v="1" aria-label="Наступний місяць">›</button></div>
+  <div class="cal">${WD.map(x=>`<span class="wd">${x}</span>`).join('')}${Array.from({length:n},(_,i)=>cell(i)).join('')}</div>
+  <div class="row who">${who.map(i=>`<span class="p" style="background:${col(i)}">${e(kid(i).name)}: ${L.filter(l=>l.sid===i).length}</span>`).join('')}</div>
+  <div class="sum"><div class="num">${les(L.length)} за місяць</div><span class="mute">Натисніть на день, щоб відкрити його тиждень</span></div>`}
+function viewWeek(){
+  const L=occ(wk,plus(wk,6)),ok=covered(),t=today(),a=D(wk),b=D(plus(wk,6));
+  const wait=occ(plus(t,-60),plus(t,-1)).filter(l=>l.status==='plan');
+  const day=i=>{const d=plus(wk,i),X=L.filter(l=>l.date===d);
+    return `<div id="d${d}" class="day ${d===t?'now':''}"><div class="d"><b>${D(d).getDate()}</b>${WD[i]}${d===t?'<br>сьогодні':''}</div><div>${X.map(l=>{
+      const clash=l.status!=='cancel'&&X.some(x=>x.id!==l.id&&x.status!=='cancel'&&mins(x.time)<mins(l.time)+ +l.dur&&mins(l.time)<mins(x.time)+ +x.dur),n=e(kid(l.sid).name),c=l.status==='cancel';
+      return `<div class="les ${c?'cancel':''}" style="--c:${col(l.sid)}"><button class="open" data-a="lesson" data-v="${e(l.id)}"><b>${n}</b><small>${e(l.time)}–${end(l)}${c?', скасовано':clash?', накладка':''}</small></button>${c?'':`<button class="tg" data-a="done" data-v="${e(l.id)}" aria-pressed="${l.status==='done'}" aria-label="Проведено: ${n}"><i>✓</i></button><button class="tg" data-a="paid" data-v="${e(l.id)}" aria-pressed="${ok.has(l.id)}" aria-label="Оплачено: ${n}"><i>₴</i></button>`}</div>`}).join('')}</div><button class="add" data-a="new" data-v="${d}" aria-label="Додати урок, ${nice(d)}">+</button></div>`};
+  const act=L.filter(l=>l.status!=='cancel'),dn=act.filter(l=>l.status==='done');
+  return `${sw()}<div class="row bar"><h2>${a.getDate()}${a.getMonth()!==b.getMonth()?' '+MG[a.getMonth()]:''} – ${b.getDate()} ${MG[b.getMonth()]}</h2>${wk!==mon(t)?'<button data-a="wk" data-v="0">Сьогодні</button>':''}<button class="sq" data-a="wk" data-v="-7" aria-label="Попередній тиждень">‹</button><button class="sq" data-a="wk" data-v="7" aria-label="Наступний тиждень">›</button></div>
+  ${wait.length?`<button class="nudge" data-a="goto" data-v="${wait[0].date}">${les(wait.length)} без позначки. Показати найдавніший</button>`:''}
+  <div class="spread"><div>${[0,1,2].map(day).join('')}<div class="sum"><div class="num">${les(act.length)} на тиждень</div><span class="mute">${act.length?`проведено ${dn.length}, на суму ${uah(tot(dn,'price'))}`:'Натисніть + біля дня, щоб додати урок'}</span></div></div><div>${[3,4,5,6].map(day).join('')}</div></div>
+  <p class="mute">✓ урок проведено, ₴ урок оплачено. Натисніть на ім'я, щоб перенести або скасувати.</p>`}
+
+function viewKids(){
+  const t=today(),F=occ(t,plus(t,35)).filter(l=>l.status==='plan'),m=t.slice(0,7);
+  return `<div class="row bar"><h2>Учні</h2><button class="main" data-a="kid" data-v="">Додати учня</button></div><div class="cols">${kids().map(s=>{
+    const b=bal(s.id),n=F.find(l=>l.sid===s.id),k=done(s.id).filter(l=>l.date.startsWith(m)).length,q=cfg.price?Math.floor(b/cfg.price):0;
+    return `<div class="st" style="--c:${C[(s.c||0)%C.length]}"><h3>${e(s.name)}</h3><div><div class="num">${b<0?'Борг '+uah(-b):b>0?'Наперед '+uah(b):'Розраховано'}</div>${b>0&&q?`вистачить на ${les(q)}`:b<0&&cfg.price?'треба доплатити':'боргів немає'}</div><div>${n?'Наступний: '+nice(n.date)+', '+e(n.time):'Найближчих уроків немає'}<br>Цього місяця проведено: ${k}${s.note?'<br>'+e(s.note):''}</div><div class="row"><button data-a="pay" data-v="${e(s.id)}">Додати оплату</button><button data-a="kid" data-v="${e(s.id)}">Змінити</button></div></div>`}).join('')||'<p class="mute">Поки що нікого. Додайте першого учня.</p>'}</div>`}
+
+function month(m){const P=all('payments').filter(p=>p.date.startsWith(m)),L=all('lessons').filter(l=>l.date.startsWith(m)&&l.status==='done');return{P,L,in:tot(P,'amount'),earn:tot(L,'price')}}
+function viewFin(){
+  const M=month(mo),t=today(),last=plus(addM(mo,1)+'-01',-1),from=mo+'-01'>t?mo+'-01':t,exp=(from<=last?occ(from,last):[]).filter(l=>l.status==='plan').length*cfg.price;
+  const debt=all('students').reduce((s,x)=>s+Math.max(0,-bal(x.id)),0),six=[-5,-4,-3,-2,-1,0].map(i=>{const k=addM(mo,i);return{k,v:month(k).in}}),mx=Math.max(1,...six.map(x=>x.v));
+  const act=all('students').map(s=>({s,l:M.L.filter(l=>l.sid===s.id),p:M.P.filter(p=>p.sid===s.id)})).filter(x=>x.l.length||x.p.length);
+  return `<div class="row bar"><h2>${MN[+mo.slice(5)-1]} ${mo.slice(0,4)}</h2><button class="sq" data-a="mo" data-v="-1" aria-label="Попередній місяць">‹</button><button class="sq" data-a="mo" data-v="1" aria-label="Наступний місяць">›</button></div>
+  <div class="num big">${uah(M.in)}</div><div>отримано за місяць</div>
+  <div class="figs"><div><div class="num">${uah(M.earn)}</div><span>за ${M.L.length?les(M.L.length):'проведені уроки'}</span></div><div><div class="num">${uah(exp)}</div><span>за заплановані уроки</span></div><div><div class="num ${debt?'hot':''}">${uah(debt)}</div><span>винні зараз</span></div></div>
+  <section><h2>Отримано за пів року</h2>${six.map(x=>`<div class="m ${x.k===mo?'on':''}"><span>${MS[+x.k.slice(5)-1]}</span><i style="width:${x.v/mx*100}%"></i><span>${uah(x.v)}</span></div>`).join('')}</section>
+  ${act.length?`<section><h2>По учнях</h2>${act.map(x=>`<div class="li"><div><b>${e(x.s.name)}</b><br><span class="mute">${les(x.l.length)} на ${uah(tot(x.l,'price'))}</span></div><b>${uah(tot(x.p,'amount'))}</b></div>`).join('')}</section>`:''}
+  <section><h2>Оплати</h2>${M.P.sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<div class="li"><div><b>${e(kid(p.sid).name)}</b>, ${uah(p.amount)}<br><span class="mute">${nice(p.date)}${p.note?', '+e(p.note):''}</span></div><button class="bad" data-a="delpay" data-v="${e(p.id)}">Видалити</button></div>`).join('')||'<p class="mute">Цього місяця оплат ще не було.</p>'}</section>
+  <button data-a="copy">Скопіювати звіт за місяць</button>`}
+
+function setup(){if($('setup'))return;app.innerHTML=`<form id="setup"><h2>Почнімо з учнів</h2><p class="mute">Імена й ціну можна змінити будь-коли.</p><label>Ціна уроку, ₴<input id="s_price" type="number" inputmode="numeric" min="1" step="any" required></label><label>Тривалість уроку, хв<input id="s_dur" type="number" inputmode="numeric" min="5" max="480" value="60" required></label>${[1,2,3,4].map(i=>`<label>Учень ${i}<input id="s_k${i}" autocomplete="off" maxlength="60" placeholder="Ім'я"></label>`).join('')}<button class="main" style="width:100%">Створити розклад</button></form>`}
+function render(){
+  if(!live)return;
+  const first=!cfg.price&&!all('students').length;
+  $('nav').hidden=$('priceBtn').hidden=first;
+  if(first){if(got.students==='ok'&&got.settings==='ok')setup();return}
+  $('priceBtn').textContent=cfg.price?'Урок '+uah(cfg.price):'Вказати ціну';
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  const f=document.activeElement?.closest?.('#app [data-a]'),key=f&&[f.dataset.a,f.dataset.v];
+  app.innerHTML=tab==='uchni'?viewKids():tab==='finansy'?viewFin():vw==='m'?viewMonth():viewWeek();
+  if(key)[...app.querySelectorAll('[data-a]')].find(b=>b.dataset.a===key[0]&&b.dataset.v===key[1])?.focus({preventScroll:true})}
+
+const fld=(l,i,a)=>`<label>${l}<input id="${i}" ${a}></label>`,btns=(x='')=>`<div class="row"><button class="main">Зберегти</button><button type="button" data-a="close">Закрити</button></div>${x?`<div class="row">${x}</div>`:''}`;
+const kidSel=v=>`<label>Учень<select id="f_sid">${kids().concat(v&&kid(v).archived?[kid(v)]:[]).map(s=>`<option value="${e(s.id)}" ${s.id===v?'selected':''}>${e(s.name)}</option>`).join('')}</select></label>`;
+const when=l=>`${fld('Дата','f_date',`type="date" required value="${e(l.date)}"`)}<div class="two">${fld('Початок','f_time',`type="time" required value="${e(l.time)}"`)}${fld('Тривалість, хв','f_dur',`type="number" inputmode="numeric" min="5" max="480" required value="${e(l.dur)}"`)}</div>`;
+const V=i=>$(i).value.trim();
+const till=(s,n)=>{if(!n)return null;const d=D(s);d.setMonth(d.getMonth()+n);return S(d)};
+const forms={
+  settings:()=>({h:`<h2>Ціна і тривалість</h2>${fld('Ціна уроку, ₴','f_price',`type="number" inputmode="numeric" min="1" step="any" required value="${cfg.price||''}"`)}${fld('Звичайна тривалість, хв','f_dur',`type="number" inputmode="numeric" min="5" max="480" required value="${cfg.dur}"`)}<p class="mute">Нова ціна діє для уроків, які ви позначите проведеними після зміни. Попередні суми не зміняться.</p>${btns()}`,
+    go(){put('settings',{id:'main',price:+V('f_price'),dur:+V('f_dur')})}}),
+  new:d=>({h:`<h2>Новий урок</h2>${kidSel()}${when({date:d,time:'16:00',dur:cfg.dur})}<label class="ck"><input id="f_rep" type="checkbox" checked>Повторювати щотижня</label><label class="til">Зафіксувати розклад<select id="f_to"><option value="0">Без кінцевої дати</option><option value="3">На 3 місяці</option><option value="6">На 6 місяців</option><option value="9">На 9 місяців</option><option value="12">На рік</option></select></label>${btns()}`,
+    go(){const o={id:uid(),sid:V('f_sid'),time:V('f_time'),dur:+V('f_dur')},date=V('f_date');
+      if($('f_rep').checked)put('slots',{...o,dow:dow(date),from:date,to:till(date,+V('f_to'))});else put('lessons',{...o,date,status:'plan'});wk=mon(date)}}),
+  lesson:i=>{const l=find(i);if(!l)return;const s=l.slot&&db.slots.get(l.slot),on=s&&(!s.to||s.to>l.odate||(s.to===l.odate&&l.status==='plan'));
+    return{h:`<h2>${e(kid(l.sid).name)}</h2>${on?`<p class="mute">Щотижня, ${s.to?'до '+D(s.to).getDate()+' '+MG[D(s.to).getMonth()]+' '+s.to.slice(0,4):'без кінцевої дати'}</p>`:''}${kidSel(l.sid)}${when(l)}${on&&l.status==='plan'?'<label>Що змінити<select id="f_scope"><option value="one">Лише цей урок</option><option value="all">Цей і всі наступні</option></select></label>':''}${btns(`<button type="button" data-a="cancel" data-v="${e(i)}">${l.status==='cancel'?'Повернути урок':'Скасувати урок'}</button>${on?`<button type="button" class="bad" data-a="stop" data-v="${e(i)}">Зупинити повторення</button>`:''}${s?'':`<button type="button" class="bad" data-a="dellesson" data-v="${e(i)}">Видалити</button>`}`)}`,
+    go(){const n={sid:V('f_sid'),date:V('f_date'),time:V('f_time'),dur:+V('f_dur')};
+      if($('f_scope')?.value==='all'){const to=s.to&&s.to<n.date?n.date:s.to||null;cut(l,false);put('slots',{id:uid(),sid:n.sid,time:n.time,dur:n.dur,dow:dow(n.date),from:n.date,to})}
+      else{put('lessons',{...l,...n});const p=db.payments.get('p_'+i);if(p&&p.sid!==n.sid)put('payments',{...p,sid:n.sid})}
+      wk=mon(n.date)}}},
+  kid:i=>{const s=i?{...kid(i)}:{name:'',note:''};return{h:`<h2>${i?'Дані учня':'Новий учень'}</h2>${fld("Ім'я",'f_name',`required maxlength="60" autocomplete="off" value="${e(s.name)}"`)}${fld('Нотатка','f_note',`maxlength="200" autocomplete="off" placeholder="Телефон, рівень, підручник" value="${e(s.note)}"`)}${btns(i?`<button type="button" class="bad" data-a="delkid" data-v="${e(i)}">Прибрати учня</button>`:'')}`,
+    go(){const k=all('students'),n=k.reduce((m,x)=>Math.max(m,x.n+1),0);put('students',{...(i?s:{id:uid(),n,c:n%C.length}),name:V('f_name'),note:V('f_note')})}}},
+  pay:i=>{const b=bal(i);return{h:`<h2>Оплата: ${e(kid(i).name)}</h2>${fld('Сума, ₴','f_sum',`type="number" inputmode="decimal" min="1" step="any" required value="${b<0?-b:cfg.price||''}"`)}<div class="row" style="margin:0 0 14px">${cfg.price?[1,4,8].map(n=>`<button type="button" data-a="sum" data-v="${n*cfg.price}">${les(n)}</button>`).join(''):''}</div>${fld('Дата','f_date',`type="date" required value="${today()}"`)}${fld('Нотатка','f_note','maxlength="120" autocomplete="off" placeholder="Картка, готівка"')}${btns()}`,
+    go(){put('payments',{id:uid(),sid:i,amount:+V('f_sum'),date:V('f_date'),note:V('f_note')});toast('Оплату додано')}}}
+};
+function open(k,v){const f=forms[k](v);if(!f)return;cur=[k,v];dlg.innerHTML=`<form id="df">${f.h}</form>`;$('df').onsubmit=x=>{x.preventDefault();f.go();dlg.close();render()};if(!dlg.open)dlg.showModal()}
+dlg.addEventListener('close',()=>{cur=null;dlg.innerHTML=''});
+dlg.addEventListener('click',x=>{if(x.target===dlg)dlg.close()});
+// Ends a weekly series at a lesson; keep=true leaves that lesson itself in place.
+function cut(l,keep){const s=db.slots.get(l.slot);if(!s)return[];const back=[['slots',{...s}]],to=keep?l.odate:plus(l.odate,-1);
+  for(const x of all('lessons'))if(x.slot===s.id&&x.status==='plan'&&(keep?x.odate>l.odate:x.odate>=l.odate)){back.push(['lessons',{...x}]);del('lessons',x.id)}
+  to<s.from?del('slots',s.id):put('slots',{...s,to});return back}
+const putAll=b=>b.forEach(x=>put(...x));
+
+const acts={
+  tab(v){tab=v;try{history.replaceState(null,'','#'+v)}catch{}render();scrollTo(0,0)},
+  wk(v){wk=+v?plus(wk,+v):mon(today());render()},mo(v){mo=addM(mo,+v);render()},goto(v){wk=mon(v);render()},vw(v){if(v!==vw){if(v==='m')cm=plus(wk,3).slice(0,7);else if(plus(wk,3).slice(0,7)!==cm)wk=mon(cm+'-01');vw=v;render()}},cm(v){cm=+v?addM(cm,+v):today().slice(0,7);render()},today(v){vw='w';wk=mon(v);render();$('d'+v)?.scrollIntoView({block:'center'})},
+  settings:()=>open('settings'),new(v){kids().length?open('new',v):open('kid','')},lesson:v=>open('lesson',v),kid:v=>open('kid',v),pay:v=>open('pay',v),close:()=>dlg.close(),
+  sum(v){$('f_sum').value=v},
+  done(v){const l=find(v);if(!l)return;if(!cfg.price)return open('settings');if(l.status==='done'){delete l.price;put('lessons',{...l,status:'plan'})}else put('lessons',{...l,status:'done',price:cfg.price})},
+  paid(v){const l=find(v),id='p_'+v;if(!l)return;if(!cfg.price)return open('settings');
+    if(db.payments.has(id))return void del('payments',id);
+    if(covered().has(v))return toast('Урок уже покрито внесеною оплатою');
+    if(l.virtual)put('lessons',l);
+    put('payments',{id,sid:l.sid,lesson:v,amount:l.price||cfg.price,date:today(),note:'за урок '+l.date.slice(8)+'.'+l.date.slice(5,7)})},
+  cancel(v){const l=find(v),old={...l};delete l.price;put('lessons',{...l,status:l.status==='cancel'?'plan':'cancel'});dlg.close();
+    if(old.status!=='cancel')toast(db.payments.has('p_'+v)?'Урок скасовано, оплата лишилась наперед':'Урок скасовано',()=>old.virtual?del('lessons',v):put('lessons',old))},
+  stop(v){const l=find(v),b=cut(l,l.status!=='plan');dlg.close();toast('Повторення зупинено',()=>putAll(b))},
+  dellesson(v){const l=find(v),p=db.payments.get('p_'+v);del('lessons',v);if(p)del('payments',p.id);dlg.close();toast(p?'Урок і його оплату видалено':'Урок видалено',()=>{put('lessons',l);if(p)put('payments',{...p})})},
+  delpay(v){const p={...db.payments.get(v)};del('payments',v);toast('Оплату видалено',()=>put('payments',p))},
+  delkid(v){const s={...kid(v)},t=today(),b=[['students',s]];
+    for(const x of all('slots'))if(x.sid===v&&(!x.to||x.to>=t)){b.push(['slots',{...x}]);x.from>=t?del('slots',x.id):put('slots',{...x,to:plus(t,-1)})}
+    for(const x of all('lessons'))if(x.sid===v&&x.status==='plan'&&x.date>=t){b.push(['lessons',{...x}]);del('lessons',x.id)}
+    put('students',{...s,archived:true});dlg.close();toast('Учня прибрано, історія оплат збережена',()=>putAll(b))},
+  async copy(){const M=month(mo),T=[`${MN[+mo.slice(5)-1]} ${mo.slice(0,4)}`,`Отримано: ${uah(M.in)}`,`Проведено: ${les(M.L.length)} на ${uah(M.earn)}`,...all('students').map(s=>{const l=M.L.filter(x=>x.sid===s.id),p=M.P.filter(x=>x.sid===s.id);return l.length||p.length?`${s.name}: ${les(l.length)}, оплачено ${uah(tot(p,'amount'))}`:''}).filter(Boolean)].join('\n');
+    try{await navigator.clipboard.writeText(T);toast('Звіт скопійовано')}catch{toast('Не вдалося скопіювати')}}
+};
+document.addEventListener('click',x=>{const b=x.target.closest('[data-a]');if(b)acts[b.dataset.a](b.dataset.v)});
+app.addEventListener('submit',x=>{if(x.target.id!=='setup')return;x.preventDefault();const b=x.target.querySelector('button');b.disabled=true;
+  const names=[1,2,3,4].map(i=>V('s_k'+i)||'Учень '+i),base=uid();
+  names.forEach((name,n)=>put('students',{id:base+n,n,c:n,name,note:''}));
+  put('settings',{id:'main',price:+V('s_price'),dur:+V('s_dur')}).then(()=>{b.disabled=false})});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.includes(h)&&h!==tab){tab=h;render()}});
+// The open page crosses midnight: refresh "today" when it is looked at again.
+let seen=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&seen!==today()){seen=today();render()}});
+
+const values=()=>[...document.querySelectorAll('#setup input,#dlg input,#dlg select')].map(x=>[x.id,x.type==='checkbox'?x.checked:x.value]);
+function fill(){const r=restore;if(!r)return;restore=null;if(r.cur)try{open(...r.cur)}catch{}
+  for(const [i,v] of r.f||[]){const x=$(i);if(x)x.type==='checkbox'?x.checked=v:x.value=v}}
+const say=m=>{app.innerHTML='<p></p>';app.firstChild.textContent=m};
+async function start(d){
+  const h=location.hash.slice(1);tab=TABS.includes(d?.tab)?d.tab:TABS.includes(h)?h:tab;if(d?.wk)wk=d.wk;if(d?.vw)vw=d.vw;if(d?.cm)cm=d.cm;if(d?.mo)mo=d.mo;if(d?.f?.length||d?.cur)restore=d;
+  const slow=setTimeout(()=>live?toast('Немає зв\'язку, дані можуть бути застарілі'):say('Поки не вдається дістатися до ваших даних. Перевірте інтернет, сторінка продовжує спроби.'),10000);
+  store=await window.claude?.use?.('db')??null;
+  if(!store){clearTimeout(slow);return say('Сховище недоступне. Увійдіть у свій акаунт Claude і відкрийте сторінку ще раз.')}
+  const bad=x=>{clearTimeout(slow);console.error(x);live?toast('Зв\'язок зі сховищем втрачено. Відкрийте сторінку знову'):say('Не вдалося відкрити дані. Закрийте сторінку й відкрийте знову.')};
+  const K=['students','slots','lessons','payments','settings'];
+  const mark=(k,s)=>{got[k]=s.metadata.fromCache&&got[k]!=='ok'?'cache':'ok';live=K.every(x=>got[x]);if(K.every(x=>got[x]==='ok'))clearTimeout(slow);render();if(live&&(app.querySelector('.bar')||$('setup')))fill()};
+  for(const k of K.slice(0,4))store.collection(k).onSnapshot(s=>{db[k]=new Map(s.docs.map(x=>[x.id,{...x.data(),id:x.id}]));mark(k,s)},bad);
+  store.doc('settings/main').onSnapshot(s=>{if(s.exists)cfg={price:0,dur:60,...s.data()};mark('settings',s)},bad)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({tab,wk,vw,cm,mo,cur,f:values()}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
