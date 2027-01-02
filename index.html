@@ -114,8 +114,10 @@ async function findSheet(){try{const b=Uint8Array.from(atob(SHEET),c=>c.charCode
 const COLS=['students','slots','lessons','payments','settings'],subs={};
 async function call(a,rev,ops){
   // text/plain keeps this a simple request: Apps Script does not answer CORS preflights.
-  const r=await fetch(API,{method:'POST',credentials:'omit',headers:{'content-type':'text/plain;charset=utf-8'},body:JSON.stringify({k:access,a,rev,ops}),signal:AbortSignal.timeout?.(60000)});
-  const x=await r.json();if(x.error)throw Object.assign(new Error(x.error),{key:x.error==='key'});return x}
+  const r=await fetch(API,{method:'POST',credentials:'omit',headers:{'content-type':'text/plain;charset=utf-8'},body:JSON.stringify({k:access,a,rev,ops}),signal:AbortSignal.timeout?.(a==='pull'?25000:60000)});
+  const x=await r.json();if(x.error)throw Object.assign(new Error(x.error),{key:x.error==='key',said:true});return x}
+// Google now and then answers with a page instead of data. Sending the same records again is harmless.
+async function push(now){for(let n=0;;n++)try{return await call('push',rev,now)}catch(x){if(x?.said||n>1)throw x;await new Promise(r=>setTimeout(r,1000))}}
 let state=Object.fromEntries(COLS.map(k=>[k,{}])),rev='',ops=[],sending=null,pulling=false,due=false;
 // Snapshots go out after the current handler, so a form is never redrawn while it is being read.
 const tell=()=>{if(!due){due=true;setTimeout(()=>{due=false;COLS.forEach(k=>subs[k]?.())},0)}};
@@ -146,7 +148,7 @@ function change(list){const from=base||state,l=list.map(([k,i,d])=>[k,i,d,from[k
   tell();if(!synced){early.push(...l);cache.set();return ready.then(()=>first)}
   ops.push(...list);return send()}
 async function flush(){while(ops.length){const now=ops;ops=[];
-  try{take(await call('push',rev,now))}
+  try{take(await push(now))}
   catch(x){ops=[];rev='';await pull().catch(()=>{});throw Object.assign(new Error(x?.message||'save failed'),{code:/quota|storage/i.test(x?.message||'')?'quota_exceeded':'unavailable'})}}}
 async function pull(){const x=await call('pull',rev);take(x)}
 const note=m=>{if($('sync').textContent!==m)$('sync').textContent=m};
@@ -202,12 +204,18 @@ function covered(){const ok=new Set();
   for(const p of all('payments'))if(p.lesson)ok.add(p.lesson);return ok}
 
 const sw=()=>`<div class="sw"><button data-a="vw" data-v="w" aria-pressed="${vw==='w'}">Тиждень</button><button data-a="vw" data-v="m" aria-pressed="${vw==='m'}">Місяць</button></div>`;
+// Opens on the days that matter: once nothing is left this week, the week of the nearest lesson. Stops as soon as the person moves around.
+let moved=false;
+const nearest=()=>occ(today(),plus(today(),180)).find(l=>l.status!=='cancel');
+function land(){if(moved)return;const n=nearest();wk=mon(n?n.date:today());cm=(n?n.date:today()).slice(0,7)}
+const hint=(w,far)=>{if(!synced&&!all('students').length)return'<p class="nudge" style="margin-top:0;padding:12px 18px;border-radius:22px">Завантажую ваші записи…</p>';const n=nearest();return n&&far(n.date)?`<button class="nudge" data-a="near" data-v="${n.date}">${w} уроків немає. Найближчий: ${nice(n.date)}. Показати</button>`:''};
 function viewMonth(){
   const f=cm+'-01',last=plus(addM(cm,1)+'-01',-1),a=mon(f),L=occ(f,last).filter(l=>l.status!=='cancel'),t=today(),n=dow(f)+D(last).getDate();
   const cell=i=>{const d=plus(a,i);if(d<f||d>last)return'<span></span>';const X=L.filter(l=>l.date===d);
     return `<button class="cell ${d===t?'now':''}" data-a="today" data-v="${d}" aria-label="${nice(d)}: ${X.length?X.map(l=>e(l.time+' '+kid(l.sid).name)).join(', '):'уроків немає'}"><b>${D(d).getDate()}</b>${X.map(l=>`<span class="p" style="background:${col(l.sid)}">${e(l.time)}<em> ${e(kid(l.sid).name)}</em></span>`).join('')}</button>`};
   const who=[...new Set(L.map(l=>l.sid))];
   return `${sw()}<div class="row bar"><h2>${MN[+cm.slice(5)-1]} ${cm.slice(0,4)}</h2>${cm!==t.slice(0,7)?'<button data-a="cm" data-v="0">Сьогодні</button>':''}<button class="sq" data-a="cm" data-v="-1" aria-label="Попередній місяць">‹</button><button class="sq" data-a="cm" data-v="1" aria-label="Наступний місяць">›</button></div>
+  ${L.length?'':hint('Цього місяця',d=>d<f||d>last)}
   <div class="cal">${WD.map(x=>`<span class="wd">${x}</span>`).join('')}${Array.from({length:n},(_,i)=>cell(i)).join('')}</div>
   <div class="row who">${who.map(i=>`<span class="p" style="background:${col(i)}">${e(kid(i).name)}: ${L.filter(l=>l.sid===i).length}</span>`).join('')}</div>
   <div class="sum"><div class="num">${les(L.length)} за місяць</div><span class="mute">Натисніть на день, щоб відкрити його тиждень</span></div>`}
@@ -221,6 +229,7 @@ function viewWeek(){
   const act=L.filter(l=>l.status!=='cancel'),dn=act.filter(l=>l.status==='done');
   return `${sw()}<div class="row bar"><h2>${a.getDate()}${a.getMonth()!==b.getMonth()?' '+MG[a.getMonth()]:''} – ${b.getDate()} ${MG[b.getMonth()]}</h2>${wk!==mon(t)?'<button data-a="wk" data-v="0">Сьогодні</button>':''}<button class="sq" data-a="wk" data-v="-7" aria-label="Попередній тиждень">‹</button><button class="sq" data-a="wk" data-v="7" aria-label="Наступний тиждень">›</button></div>
   ${wait.length?`<button class="nudge" data-a="goto" data-v="${wait[0].date}">${les(wait.length)} без позначки. Показати найдавніший</button>`:''}
+  ${act.length?'':hint('Цього тижня',d=>d<wk||d>plus(wk,6))}
   <div class="spread"><div>${[0,1,2].map(day).join('')}<div class="sum"><div class="num">${les(act.length)} на тиждень</div><span class="mute">${act.length?`проведено ${dn.length}, на суму ${uah(tot(dn,'price'))}`:'Натисніть + біля дня, щоб додати урок'}</span></div></div><div>${[3,4,5,6].map(day).join('')}</div></div>
   <p class="mute">✓ урок проведено, ₴ урок оплачено. Натисніть на ім'я, щоб перенести або скасувати.</p>`}
 
@@ -294,7 +303,7 @@ const putAll=b=>b.forEach(x=>put(...x));
 
 const acts={
   tab(v){tab=v;render();scrollTo(0,0)},
-  wk(v){wk=+v?plus(wk,+v):mon(today());render()},mo(v){mo=addM(mo,+v);render()},goto(v){wk=mon(v);render()},vw(v){if(v!==vw){if(v==='m')cm=plus(wk,3).slice(0,7);else if(plus(wk,3).slice(0,7)!==cm)wk=mon(cm+'-01');vw=v;render()}},cm(v){cm=+v?addM(cm,+v):today().slice(0,7);render()},today(v){vw='w';wk=mon(v);render();$('d'+v)?.scrollIntoView({block:'center'})},
+  wk(v){wk=+v?plus(wk,+v):mon(today());render()},mo(v){mo=addM(mo,+v);render()},goto(v){wk=mon(v);render()},near(v){wk=mon(v);cm=v.slice(0,7);render()},vw(v){if(v!==vw){const c=(wk===mon(today())?today():plus(wk,3)).slice(0,7);if(v==='m')cm=c;else if(c!==cm)wk=mon(cm===today().slice(0,7)?today():cm+'-01');vw=v;render()}},cm(v){cm=+v?addM(cm,+v):today().slice(0,7);render()},today(v){vw='w';wk=mon(v);render();$('d'+v)?.scrollIntoView({block:'center'})},
   backup:()=>open('backup'),
   async savecopy(){const t=JSON.stringify(dump());try{await navigator.clipboard.writeText(t);$('f_msg').textContent='Скопійовано. Вставте в нотатки й збережіть.'}catch{$('f_copy').value=t;$('f_copy').select();$('f_msg').textContent='Скопіюйте виділений текст вручну.'}},
   settings:()=>open('settings'),new(v){kids().length?open('new',v):open('kid','')},lesson:v=>open('lesson',v),kid:v=>open('kid',v),pay:v=>open('pay',v),close:()=>dlg.close(),
@@ -322,26 +331,26 @@ const acts={
   async copy(){const M=month(mo),T=[`${MN[+mo.slice(5)-1]} ${mo.slice(0,4)}`,`Отримано: ${uah(M.in)}`,`Проведено: ${les(M.L.length)} на ${uah(M.earn)}`,...all('students').map(s=>{const l=M.L.filter(x=>x.sid===s.id),p=M.P.filter(x=>x.sid===s.id);return l.length||p.length?`${s.name}: ${les(l.length)}, оплачено ${uah(tot(p,'amount'))}`:''}).filter(Boolean)].join('\n');
     try{await navigator.clipboard.writeText(T);toast('Звіт скопійовано')}catch{toast('Не вдалося скопіювати')}}
 };
-document.addEventListener('click',x=>{const b=x.target.closest('[data-a]');if(b)acts[b.dataset.a](b.dataset.v)});
+document.addEventListener('click',x=>{const b=x.target.closest('[data-a]');if(b&&!['tab','vw'].includes(b.dataset.a))moved=true;if(b)acts[b.dataset.a](b.dataset.v)});
 app.addEventListener('submit',x=>{if(x.target.id!=='setup')return;x.preventDefault();const b=x.target.querySelector('button');b.disabled=true;
   const names=[1,2,3,4].map(i=>V('s_k'+i)||'Учень '+i),base=uid();
   names.forEach((name,n)=>put('students',{id:base+n,n,c:n,name,note:''}));
   put('settings',{id:'main',price:+V('s_price'),dur:+V('s_dur')}).then(()=>{b.disabled=false})});
 // The open page crosses midnight: refresh "today" when it is looked at again.
-let seen=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&seen!==today()){seen=today();render()}});
+let seen=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&seen!==today()){seen=today();if(!dlg.open){moved=false;land();mo=today().slice(0,7)}render()}});
 
 const values=()=>[...document.querySelectorAll('#setup input,#dlg input,#dlg select,#dlg textarea')].map(x=>[x.id,x.type==='checkbox'?x.checked:x.value]);
 function fill(){const r=restore;if(!r)return;restore=null;if(r.cur)try{open(...r.cur)}catch{}
   for(const [i,v] of r.f||[]){const x=$(i);if(x)x.type==='checkbox'?x.checked=v:x.value=v}}
 const say=m=>{app.innerHTML='<p></p>';app.firstChild.textContent=m};
 async function start(d){
-  if(TABS.includes(d?.tab))tab=d.tab;if(d?.wk)wk=d.wk;if(d?.vw)vw=d.vw;if(d?.cm)cm=d.cm;if(d?.mo)mo=d.mo;if(d?.f?.length||d?.cur)restore=d;
+  if(TABS.includes(d?.tab))tab=d.tab;if(d?.wk){wk=d.wk;moved=true}if(d?.vw)vw=d.vw;if(d?.cm)cm=d.cm;if(d?.mo)mo=d.mo;if(d?.f?.length||d?.cur)restore=d;
   if(!access)return say('Відкрийте застосунок за повним посиланням, яке вам надіслали: у ньому є ключ доступу.');
   store=local;const bad=()=>{};
   const c=cache.get();if(c){state=c.state;early=c.early||[];if(early.length)run(()=>ready.then(()=>first))}
   findSheet();note('Синхронізація…');const slow=setTimeout(()=>note('Синхронізація триває довше. Перевірте інтернет'),12000);
   const K=['students','slots','lessons','payments','settings'];
-  const mark=(k,s)=>{got[k]=s.metadata.fromCache&&got[k]!=='ok'?'cache':'ok';live=K.every(x=>got[x]);render();if(live&&(app.querySelector('.bar')||$('setup')))fill()};
+  const mark=(k,s)=>{got[k]=s.metadata.fromCache&&got[k]!=='ok'?'cache':'ok';live=K.every(x=>got[x]);if(live)land();render();if(live&&(app.querySelector('.bar')||$('setup')))fill()};
   for(const k of K.slice(0,4))store.collection(k).onSnapshot(s=>{db[k]=new Map(s.docs.map(x=>[x.id,{...x.data(),id:x.id}]));mark(k,s)},bad);
   store.doc('settings/main').onSnapshot(s=>{cfg={price:0,dur:60,...(s.exists?s.data():{})};mark('settings',s)},bad);
   tell();
